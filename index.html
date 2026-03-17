@@ -1,17 +1,19 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Hand Cricket Online Pro</title>
+  <title>Hand Cricket Online (Target Mode)</title>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
   <style>
     body { font-family: Arial; text-align: center; background: #111; color: white; }
     input, button { padding: 10px; margin: 5px; font-size: 16px; }
+    .choice { font-size: 20px; margin: 10px; }
+    .big { font-size: 26px; margin: 10px; }
   </style>
 </head>
 <body>
 
-<h1>🏏 Hand Cricket Online (Pro)</h1>
+<h1>🏏 Hand Cricket Online (Target Mode)</h1>
 
 <div id="setup">
   <input id="name" placeholder="Enter your name">
@@ -23,12 +25,17 @@
 
 <div id="game" style="display:none">
   <h2 id="players"></h2>
+  <div class="big" id="innings"></div>
+  <div class="big" id="target"></div>
   <h3 id="status"></h3>
+
+  <div class="choice">P1: <span id="p1Display">?</span></div>
+  <div class="choice">P2: <span id="p2Display">?</span></div>
+
   <div id="buttons"></div>
 </div>
 
 <script>
-// 🔥 YOU MUST ADD YOUR FIREBASE CONFIG HERE
 const firebaseConfig = {
   apiKey: "AIzaSyCzIGDb_btE5jANaq36pI5ijg0UQT8DYyA",
   authDomain: "hand-47446.firebaseapp.com",
@@ -42,7 +49,6 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
 let playerName, roomCode, playerRole;
-let myChoice = null;
 
 function createButtons() {
   const container = document.getElementById("buttons");
@@ -66,7 +72,8 @@ function createRoom() {
     p2Choice: null,
     p1Score: 0,
     p2Score: 0,
-    turn: "p1"
+    innings: 1,
+    target: null
   });
 
   startGame();
@@ -93,9 +100,14 @@ function startGame() {
     if (!data) return;
 
     document.getElementById("players").innerText = data.p1 + " vs " + (data.p2 || "Waiting...");
+    document.getElementById("innings").innerText = "Innings: " + data.innings;
+    document.getElementById("target").innerText = data.target ? "Target: " + data.target : "";
+
+    document.getElementById("p1Display").innerText = data.p1Choice === null ? "?" : "✔";
+    document.getElementById("p2Display").innerText = data.p2Choice === null ? "?" : "✔";
 
     if (data.p1Choice !== null && data.p2Choice !== null) {
-      resolveRound(data);
+      revealAndResolve(data);
     }
 
     document.getElementById("status").innerText = "Score: " + data.p1Score + " - " + data.p2Score;
@@ -106,21 +118,54 @@ function makeMove(num) {
   db.ref(`rooms/${roomCode}/${playerRole}Choice`).set(num);
 }
 
-function resolveRound(data) {
-  let {p1Choice, p2Choice, p1Score, p2Score} = data;
+function revealAndResolve(data) {
+  let {p1Choice, p2Choice, p1Score, p2Score, innings, target} = data;
 
-  if (p1Choice === p2Choice) {
-    alert("OUT!");
-  } else {
-    p1Score += p1Choice;
-  }
+  document.getElementById("p1Display").innerText = p1Choice;
+  document.getElementById("p2Display").innerText = p2Choice;
 
-  db.ref("rooms/" + roomCode).update({
-    p1Choice: null,
-    p2Choice: null,
-    p1Score,
-    p2Score
-  });
+  setTimeout(() => {
+    if (p1Choice === p2Choice) {
+      // OUT
+      if (innings === 1) {
+        target = p1Score + 1;
+        innings = 2;
+      } else {
+        showWinner(p1Score, p2Score);
+        return;
+      }
+    } else {
+      if (innings === 1) {
+        p1Score += p1Choice;
+      } else {
+        p2Score += p2Choice;
+
+        if (p2Score >= target) {
+          showWinner(p1Score, p2Score);
+          return;
+        }
+      }
+    }
+
+    db.ref("rooms/" + roomCode).update({
+      p1Choice: null,
+      p2Choice: null,
+      p1Score,
+      p2Score,
+      innings,
+      target
+    });
+
+  }, 800);
+}
+
+function showWinner(p1, p2) {
+  let msg = "";
+  if (p2 > p1) msg = "Player 2 Wins! 🏆";
+  else if (p1 > p2) msg = "Player 1 Wins! 🏆";
+  else msg = "It's a Tie! 🤝";
+
+  alert(msg);
 }
 
 </script>
